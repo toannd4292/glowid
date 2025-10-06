@@ -13,8 +13,21 @@ Supported variables
 * show_quantity_selector: if set to true, the quantity selector is displayed (useful for instance of mini-cart)
 * line_index: the forloop index for cart operations (starts at 1, like old theme)
 {%- endcomment -%}
+        {%- comment -%}Check if this is a free gift product - if so, skip quantity selector{%- endcomment -%}
+{%- assign is_free_gift = false -%}
+{%- if line_item.properties._free_gift or line_item.product.handle == settings.free-gift-product1 or line_item.product.handle == settings.free-gift-product2 or line_item.product.handle == settings.free-gift-product3 or line_item.product.title contains 'Free' -%}
+  {%- assign is_free_gift = true -%}
+{%- endif -%}
 
-<line-item class="line-item">
+<line-item class="line-item {% if is_free_gift %} line-item_free_gift {% endif  %}">
+  {% if is_free_gift and template != 'cart' %} 
+    <div class="heading-line-item_free_gift ">
+      <h2 class="h4">{{ 'cart.general.gift_added' | t }}</h2>
+      {% if all_products[settings.free-gift-product2] != blank or all_products[settings.free-gift-product3] != blank %}
+      <p>{{ 'cart.general.gift_added_note' | t }}</p>
+      {% endif %}
+    </div>
+  {% endif  %}
   {%- if line_item.image != blank -%}
     {{- line_item.image | image_url: width: line_item.image.width | image_tag: loading: 'lazy', sizes: '(max-width: 699px) 70px, 120px', widths: '70,120,140,210,240,360', class: 'line-item__media' -}}
   {%- endif -%}
@@ -79,11 +92,6 @@ Supported variables
       {%- endif -%}
 
       {%- if show_quantity_selector -%}
-        {%- comment -%}Check if this is a free gift product - if so, skip quantity selector{%- endcomment -%}
-        {%- assign is_free_gift = false -%}
-        {%- if line_item.properties._free_gift or line_item.product.handle == settings.free-gift-product1 or line_item.product.handle == settings.free-gift-product2 or line_item.product.handle == settings.free-gift-product3 or line_item.product.title contains 'Free' -%}
-          {%- assign is_free_gift = true -%}
-        {%- endif -%}
 
         {%- unless is_free_gift -%}
           <line-item-quantity class="h-stack gap-4 {% if request.page_type == 'cart' %}sm:hidden{% endif %}">
@@ -95,11 +103,19 @@ Supported variables
           </line-item-quantity>
         {%- else -%}
           <p class="text-subdued text-sm">{{ 'customer.order.quantity' | t }}: {{ line_item.quantity }}</p>
+          {% if template != 'cart' %}
           <a href="{{ routes.cart_change_url }}?quantity=0&id={{ line_item.key }}" class="link text-xs" data-action="remove-item" data-quantity="0" data-id="{{ line_item.key }}" aria-label="{{ 'cart.order.remove_with_title' | t: title: line_item.title | escape }}">
-            {{- 'cart.order.remove' | t -}}
+            {% if all_products[settings.free-gift-product2] != blank or all_products[settings.free-gift-product3] != blank %}
+              {{- 'cart.order.choose_a_gift' | t -}}
+            {% else %}
+              {{- 'cart.order.remove' | t -}}
+            {% endif %}
           </a>
+          {% endif %}
         {%- endunless -%}
+
       {%- else -%}
+
         <p class="text-subdued text-sm sm:hidden">{{ 'customer.order.quantity' | t }}: {{ line_item.quantity }}</p>
       {%- endif -%}
 
