@@ -57,7 +57,23 @@
 
               <tbody class="order-summary__body">
                 {%- for line_item in cart.items -%}
-                  <tr>
+                  {%- assign is_free_gift = false -%}
+                  {%- if line_item.properties._free_gift or line_item.product.handle == settings.free-gift-product1 or line_item.product.handle == settings.free-gift-product2 or line_item.product.handle == settings.free-gift-product3 or line_item.product.title contains 'Free' -%}
+                    {%- assign is_free_gift = true -%}
+                  {%- endif -%}        
+                    {% if is_free_gift and template == 'cart' %} 
+                      <tr>
+                        <td colspan="3">
+                          <div class="heading-line-item_free_gift ">
+                            <h2 class="h4">{{ 'cart.general.gift_added' | t }}</h2>
+                            {% if all_products[settings.free-gift-product2] != blank or all_products[settings.free-gift-product3] != blank %}
+                            <p>{{ 'cart.general.gift_added_note' | t }}</p>
+                            {% endif %}
+                          </div>
+                        </td>
+                      </tr>
+                    {% endif  %}                            
+                  <tr class="{% if is_free_gift %} line-item_free_gift {% endif  %}">
                     <td>{%- render 'line-item', line_item: line_item, show_quantity_selector: true, line_index: forloop.index -%}</td>
 
                     <td class="text-center">
@@ -77,12 +93,20 @@
                             </a>
                           </line-item-quantity>
                         {%- else -%}
-                          <div class="v-stack justify-items-center gap-2">
-                            <p class="text-subdued text-sm">{{ 'customer.order.quantity' | t }}: {{ line_item.quantity }}</p>
-                            <a href="{{ routes.cart_change_url }}?quantity=0&id={{ line_item.key }}" class="link text-xs" data-action="remove-item" data-quantity="0" data-id="{{ line_item.key }}" aria-label="{{ 'cart.order.remove_with_title' | t: title: line_item.title | escape }}">
-                              {{- 'cart.order.remove' | t -}}
-                            </a>
-                          </div>
+
+                          <line-item-quantity class="v-stack justify-items-center gap-2">
+                            <div class="hidden">{%- render 'quantity-selector', line_item: line_item, size: 'sm' -%}</div>
+
+                            <div class="v-stack justify-items-center gap-2">
+                              <a href="{{ routes.cart_change_url }}?quantity=0&id={{ line_item.key }}" class="link text-xs" data-action="remove-item" data-quantity="0" data-id="{{ line_item.key }}" aria-label="{{ 'cart.order.remove_with_title' | t: title: line_item.title | escape }}">
+                                {% if all_products[settings.free-gift-product2] != blank or all_products[settings.free-gift-product3] != blank %}
+                                  {{- 'cart.order.choose_a_gift' | t -}}
+                                {% else %}
+                                  {{- 'cart.order.remove' | t -}}
+                                {% endif %}
+                              </a>
+                            </div>
+                          </line-item-quantity>
                         {%- endunless -%}
                       </div>
                     </td>
@@ -169,6 +193,7 @@
 
                 {% assign count_whislist = 0 %}
                 {% assign check_free_product = false %}
+                {% assign limit_in_currency = settings.cart-break | plus: 0 | times: 100  %}
                 {%- for line_item in cart.items -%}
                   {% if line_item.product.tags contains "no_wishlist" %}
                     {% assign count_whislist = count_whislist | plus: 1 %}
@@ -178,9 +203,13 @@
                 {% if count_whislist > 1 %}
                   {% assign check_free_product = true %}
                 {% endif %}
-                {% if cart.items.size == 1 and count_whislist >= 1 %}
+                {% if cart.item_count == 1 and count_whislist >= 1 %}
                   {% assign check_free_product = true %}
-                {% endif %}                
+                {% endif %}
+
+                {% if cart.total_price < limit_in_currency and count_whislist >= 1 %}
+                  {% assign check_free_product = true %}
+                {% endif %}        
 
                 {%- if section.settings.show_shipping_text -%}
                   {%- if cart.taxes_included and shop.shipping_policy.body != blank -%}

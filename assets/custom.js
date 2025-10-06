@@ -102,6 +102,7 @@ document.addEventListener('DOMContentLoaded', function() {
         console.error('Error updating cart:', error);
       });
     }
+
   });
 });
 
@@ -148,7 +149,7 @@ document.addEventListener('DOMContentLoaded', function() {
     updateCartCount();
 
     // Monitor for cart changes every 1 second for faster responsiveness
-    setInterval(updateCartCount, 1000);
+    // setInterval(updateCartCount, 1000);
   });
 
   // Also monitor for specific cart API calls
@@ -188,6 +189,10 @@ $(document).ready(function(){
 
 });
 
+$(document).on("click", ".btn-git-cart", function () {
+    // $(this).closest("product-form").addClass("disable");
+    $("#gift-ui-container product-form").addClass("disable");
+});
 // Gift wrap helper functions removed - now handled in gift-wrap.liquid snippet
 
 // =============================================================================

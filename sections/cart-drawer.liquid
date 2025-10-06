@@ -1,4 +1,5 @@
-<cart-drawer id="cart-drawer" class="cart-drawer drawer {% if cart.empty? %}drawer--center-body{% endif %} color-scheme color-scheme--{{ section.settings.color_scheme.id }}" initial-focus="false" handle-editor-events>
+
+<cart-drawer id="cart-drawer" class="{{ section.id }} cart-drawer drawer {% if cart.empty? %}drawer--center-body{% endif %} color-scheme color-scheme--{{ section.settings.color_scheme.id }}" initial-focus="false" handle-editor-events>
   <style>
     /* Gift section styles are now handled directly in cart-gift.liquid */
   </style>
@@ -12,11 +13,10 @@
       {%- render 'free-shipping-bar' -%}
     {%- endif -%}
 
-    <!-- GIFT -->
-      {% render 'cart-gift' %}
-    <!-- END GIFT -->
-
     <div class="cart-drawer__items">
+      <!-- GIFT -->
+        {% render 'cart-gift' %}
+      <!-- END GIFT -->
       {%- for line_item in cart.items -%}
         {%- render 'line-item', line_item: line_item, show_quantity_selector: true, line_index: forloop.index -%}
       {%- endfor -%}
@@ -84,6 +84,7 @@
 
     {% assign count_whislist = 0 %}
     {% assign check_free_product = false %}
+    {% assign limit_in_currency = settings.cart-break | plus: 0 | times: 100  %}
     {%- for line_item in cart.items -%}
       {% if line_item.product.tags contains "no_wishlist" %}
         {% assign count_whislist = count_whislist | plus: 1 %}
@@ -93,7 +94,11 @@
     {% if count_whislist > 1 %}
       {% assign check_free_product = true %}
     {% endif %}
-    {% if cart.items.size == 1 and count_whislist >= 1 %}
+    {% if cart.item_count == 1 and count_whislist >= 1 %}
+      {% assign check_free_product = true %}
+    {% endif %}
+
+    {% if cart.total_price < limit_in_currency and count_whislist >= 1 %}
       {% assign check_free_product = true %}
     {% endif %}
 

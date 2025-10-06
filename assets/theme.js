@@ -1464,7 +1464,9 @@ changeLineItemQuantity_fn = async function(lineKey, targetQuantity) {
   } else {
     const cartContent = await response.json();
     if (window.themeVariables.settings.pageType === "cart") {
-      window.location.reload();
+      setTimeout(function(){
+        window.location.reload();
+      }, 800)
     } else {
       const lineItemAfterChange = cartContent["items"].filter((lineItem2) => lineItem2["key"] === lineKey);
       lineItem?.dispatchEvent(new CustomEvent("line-item:change", {

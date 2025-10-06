@@ -401,13 +401,17 @@
       "update_cart": "Update cart",
       "checkout": "Checkout",
       "we_accept": "We accept",
-      "free_gift": "Free Gift"
+      "free_gift": "Free Gift",
+      "gift_sellect": "SELECT GIFT",
+      "gift_added": "Gift added!",
+      "gift_added_note": "Want to swap it? Check out other free gifts."
     },
     "order": {
       "product": "Product",
       "total": "Total",
       "quantity": "Quantity",
       "remove": "Remove",
+      "choose_a_gift": "Choose a gift",
       "remove_with_title": "Remove {{ title }}"
     },
     "free_shipping_bar": {
