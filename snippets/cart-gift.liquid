@@ -1,0 +1,347 @@
+{% comment %}
+=============================================================================
+FREE GIFT CART FUNCTIONALITY
+=============================================================================
+
+This snippet handles free gift eligibility and automatic removal when cart 
+no longer qualifies. It uses an event-driven architecture for optimal 
+performance and user experience.
+
+HOW IT WORKS:
+1. Liquid logic determines if cart qualifies for free gifts based on:
+   - Cart total vs threshold (from metafield or cart-break setting)
+   - Excluded blocked products
+   - Existing gifts in cart
+
+2. JavaScript monitors cart changes via events:
+   - cart:change - Triggered when items added/removed
+   - cart:refresh - Triggered for general cart updates
+   - cart-drawer:refreshed - Triggered when drawer content updates
+
+3. Gift removal process:
+   - Detects when cart no longer qualifies
+   - Sets isRemovingGifts flag to prevent race conditions
+   - Hides gift UI immediately to prevent flickering
+   - Removes all gift items via /cart/update.js API
+   - Triggers cart refresh events
+
+4. Performance optimizations:
+   - Accepts cart data as parameter to avoid redundant API calls
+   - Uses minimal delays (0-100ms) for responsive UX
+   - Parallel processing with event-driven updates
+
+KEY FEATURES:
+- Race condition prevention with isRemovingGifts flag
+- UI flickering prevention with updateGiftUIVisibility()
+- Immediate UI feedback when removing gifts
+- Works with both cart drawer and main cart page
+- Error handling and recovery
+
+=============================================================================
+{% endcomment %}
+
+{% assign product_blocked = false %}
+{% assign product_blocked_price = 0 %}
+{% assign freegift = false %}
+
+{%- for line_item in cart.items -%}
+  {% comment %} Check if any of the free gift products are already in the cart {% endcomment %}
+  {% if line_item.product.handle == settings.free-gift-product1 or line_item.product.handle == settings.free-gift-product2 or line_item.product.handle == settings.free-gift-product3 %}
+    {% assign freegift = true %}
+  {% endif %}
+
+  {% if forloop.length == 1 and settings.product_blocked.id == line_item.product_id %}
+    {% assign product_blocked = true %} {% comment %} if cart only have one item and the item is product blocked {% endcomment %}
+  {% endif %}
+  {% if settings.product_blocked.id == line_item.product_id %}
+    {% assign product_blocked_price = line_item.price | times: line_item.quantity %}
+  {% endif %}
+{%- endfor -%}
+
+{% comment %} Use metafield system for currency-specific thresholds (like old theme) {% endcomment %}
+{% assign productGift = all_products[settings.limit-gift-product] %}
+{% assign limit = 49900 %} {% comment %} Default minimum value if not configured (499 * 100) {% endcomment %}
+
+{% comment %} Primary method: Use metafield for currency-specific limits (preferred) {% endcomment %}
+{% if productGift and productGift.metafields.custom.limit_gift.value != blank %}
+  {% assign limit = productGift.metafields.custom.limit_gift.value %}
+{% comment %} Fallback method: Use theme setting cart-break {% endcomment %}
+{% elsif settings.cart-break != blank %}
+  {% assign limit_in_currency = settings.cart-break | plus: 0 %} {% comment %} Convert string to number {% endcomment %}
+  {% assign limit = limit_in_currency | times: 100 %} {% comment %} Convert to cents for comparison {% endcomment %}
+{% endif %}
+
+{% assign cart_total = cart.total_price %}
+{% if product_blocked == false %}
+  {% assign cart_total = cart.total_price | minus: product_blocked_price %}
+{% endif %}
+
+{% comment %} Check if there's at least one free gift product configured and available {% endcomment %}
+{% assign has_gift_product = false %}
+{% if settings.free-gift-product1 != blank and all_products[settings.free-gift-product1] != blank %}
+  {% assign has_gift_product = true %}
+{% elsif settings.free-gift-product2 != blank and all_products[settings.free-gift-product2] != blank %}
+  {% assign has_gift_product = true %}
+{% elsif settings.free-gift-product3 != blank and all_products[settings.free-gift-product3] != blank %}
+  {% assign has_gift_product = true %}
+{% endif %}
+
+{% comment %} Show gift selection UI if cart qualifies - simplified like original theme {% endcomment %}
+{% assign show_gift_ui = false %}
+{% if cart_total >= limit and freegift == false and product_blocked == false and has_gift_product %}
+  {% if settings.free-gift-enable %}
+    {% assign show_gift_ui = true %}
+  {% endif %}
+{% endif %}
+
+
+
+
+{% if show_gift_ui %}
+  {%- assign product1 = all_products[settings.free-gift-product1] -%}
+  {%- assign product2 = all_products[settings.free-gift-product2] -%}
+  {%- assign product3 = all_products[settings.free-gift-product3] -%}
+
+  <style>
+    .cart-drawer__free-gift {
+      margin: 1.5rem 0;
+      padding: 1.5rem 0;
+      border-top: 2px solid {{ section.settings.gift_section_border | default: 'rgb(var(--primary-button-background))' }};
+      border-bottom: 2px solid {{ section.settings.gift_section_border | default: 'rgb(var(--primary-button-background))' }};
+    }
+
+    .cart-drawer__free-gift h2 {
+      margin-bottom: 1rem;
+      text-align: center;
+    }
+  </style>
+
+  <div class="cart-drawer__free-gift" id="gift-ui-container">
+    <h2 class="h4">{{ settings.free-gift-title | default: "Free Gift - Your cart qualifies for a free gift!" }}</h2>
+    <div class="v-stack gap-1.5">
+      {% if settings.free-gift-product1 != blank and product1 != blank %}
+      <div class="line-item">
+        {{- product1.featured_image | image_url: width: product1.featured_image.width | image_tag: loading: 'lazy', sizes: '(max-width: 699px) 70px, 120px', widths: '70,120,140,210,240,360', class: 'line-item__media' -}}
+        <div class="line-item-info">
+          <div class="v-stack justify-items-start gap-2">
+            <div class="v-stack justify-items-start gap-1">
+              <p class="h6">{{ product1.title }}</p>
+            </div>
+            <button type="button" onclick="addGiftProduct(1)" class="button button--secondary button--sm">{{ section.settings.gift_accept_text | default: "VÄLJ" }}</button>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+      {% if settings.free-gift-product2 != blank and product2 != blank %}
+      <div class="line-item">
+        {{- product2.featured_image | image_url: width: product2.featured_image.width | image_tag: loading: 'lazy', sizes: '(max-width: 699px) 70px, 120px', widths: '70,120,140,210,240,360', class: 'line-item__media' -}}
+        <div class="line-item-info">
+          <div class="v-stack justify-items-start gap-2">
+            <div class="v-stack justify-items-start gap-1">
+              <p class="h6">{{ product2.title }}</p>
+            </div>
+            <button type="button" onclick="addGiftProduct(2)" class="button button--secondary button--sm">{{ section.settings.gift_accept_text | default: "VÄLJ" }}</button>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+      {% if settings.free-gift-product3 != blank and product3 != blank %}
+      <div class="line-item">
+        {{- product3.featured_image | image_url: width: product3.featured_image.width | image_tag: loading: 'lazy', sizes: '(max-width: 699px) 70px, 120px', widths: '70,120,140,210,240,360', class: 'line-item__media' -}}
+        <div class="line-item-info">
+          <div class="v-stack justify-items-start gap-2">
+            <div class="v-stack justify-items-start gap-1">
+              <p class="h6">{{ product3.title }}</p>
+            </div>
+            <button type="button" onclick="addGiftProduct(3)" class="button button--secondary button--sm">{{ section.settings.gift_accept_text | default: "VÄLJ" }}</button>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+  {% comment %} END cart-drawer__free-gift {% endcomment %}
+{% endif %}
+
+{% comment %} Hidden product forms for AJAX cart functionality - matching new theme pattern {% endcomment %}
+{% if settings.free-gift-enable %}
+  {% for i in (1..3) %}
+    {% assign free_gift_product_key = 'free-gift-product' | append: i %}
+    {% assign free_gift_product = settings[free_gift_product_key] %}
+
+    {% if free_gift_product != blank %}
+      {% assign product = all_products[free_gift_product] %}
+      {% if product %}
+        <div class="gift-product-{{ i }}" style="display: none;">
+          <product-form>
+            {%- form 'product', product -%}
+              <input type="hidden" name="on_success" value="force_open_drawer">
+              <input type="hidden" name="id" value="{{ product.selected_or_first_available_variant.id }}">
+              <input type="hidden" name="quantity" value="1">
+              <input type="hidden" name="properties[_free_gift]" value="true">
+              <div class="product-form__buy-buttons">
+                <button type="submit" class="button button--primary" {% unless product.selected_or_first_available_variant.available %}disabled="disabled"{% endunless %}>
+                  {%- if product.selected_or_first_available_variant.available -%}
+                    Add to Cart
+                  {%- else -%}
+                    Sold Out
+                  {%- endif -%}
+                </button>
+              </div>
+            {%- endform -%}
+          </product-form>
+        </div>
+      {% endif %}
+    {% endif %}
+  {% endfor %}
+{% endif %}
+
+<script>
+  function addGiftProduct(id) {
+    // Find the hidden product form and trigger the AJAX add-to-cart button
+    const productContainer = document.querySelector(`.gift-product-${id}`);
+    if (productContainer) {
+      const buyButton = productContainer.querySelector('.product-form__buy-buttons button');
+      if (buyButton && !buyButton.disabled) {
+        buyButton.click();
+      }
+    }
+    return false;
+  }
+
+  // Track if we're currently removing gifts to prevent flickering
+  let isRemovingGifts = false;
+
+  // Function to manage gift UI visibility
+  function updateGiftUIVisibility() {
+    const giftContainer = document.querySelector('.cart-drawer__free-gift');
+    if (giftContainer) {
+      if (isRemovingGifts) {
+        giftContainer.style.display = 'none';
+      } else {
+        // Let the Liquid logic determine visibility, but don't force show
+        giftContainer.style.display = '';
+      }
+    }
+  }
+
+  // Optimized gift eligibility check that can use existing cart data
+  function checkGiftEligibilityAndRemove(cartData = null) {
+    // Skip if we're already removing gifts to prevent race conditions
+    if (isRemovingGifts) return;
+    
+    // Use provided cart data or fetch if not available
+    const cartPromise = cartData ? Promise.resolve(cartData) : fetch('/cart.js').then(r => r.json());
+    
+    cartPromise
+      .then(cart => {
+        const giftLimit = {{ limit }}; // Currency-specific limit from metafield or fallback
+        const productBlockedIds = [{{ settings.product_blocked.id | default: 0 }}];
+
+        // Calculate cart total excluding blocked products
+        let cartTotal = cart.total_price;
+        let productBlockedPrice = 0;
+
+        // Check for blocked products and calculate their total
+        cart.items.forEach(item => {
+          if (productBlockedIds.includes(item.product_id)) {
+            productBlockedPrice += (item.price * item.quantity);
+          }
+        });
+
+        // Subtract blocked product price if cart doesn't only contain blocked products
+        if (cart.items.length > 1 || !productBlockedIds.includes(cart.items[0]?.product_id)) {
+          cartTotal = cartTotal - productBlockedPrice;
+        }
+
+        // Check if there are any free gifts in the cart
+        const giftItems = cart.items.filter(item =>
+          item.properties && item.properties._free_gift === 'true'
+        );
+
+        const hasGiftsInCart = giftItems.length > 0;
+
+        // If cart total is below limit and there are gifts in cart, remove them IMMEDIATELY
+        if (cartTotal < giftLimit && hasGiftsInCart) {
+          console.log('Cart no longer eligible for free gifts, removing gifts...');
+          
+          // Set flag to prevent multiple simultaneous removals
+          isRemovingGifts = true;
+
+          // Hide gift UI immediately to prevent flickering
+          updateGiftUIVisibility();
+
+          // Prepare updates to remove all gift items
+          const giftUpdates = {};
+          giftItems.forEach(item => {
+            giftUpdates[item.key] = 0;
+          });
+
+          // Remove gift items immediately
+          fetch('/cart/update.js', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              updates: giftUpdates
+            })
+          })
+          .then(response => response.json())
+          .then(updatedCart => {
+            console.log('Free gifts removed successfully');
+            
+            // Reset flag after removal is complete
+            isRemovingGifts = false;
+            
+            // Update UI visibility
+            updateGiftUIVisibility();
+
+            // Trigger cart refresh events immediately
+            document.documentElement.dispatchEvent(new CustomEvent('cart:refresh', {
+              bubbles: true
+            }));
+
+            // Check if we're on the main cart page
+            if (window.location.pathname === '/cart') {
+              window.location.reload();
+            }
+          })
+          .catch(error => {
+            console.error('Error removing free gifts:', error);
+            // Reset flag on error
+            isRemovingGifts = false;
+            updateGiftUIVisibility();
+          });
+        }
+      })
+      .catch(error => {
+        console.error('Error fetching cart for gift eligibility check:', error);
+      });
+  }
+
+  // Run initialization when script loads (with minimal delay)
+  document.addEventListener('DOMContentLoaded', function() {
+    setTimeout(checkGiftEligibilityAndRemove, 100);
+  });
+
+  // Listen for cart changes - reduced delays for responsiveness
+  document.addEventListener('cart:change', function(event) {
+    // If event contains cart data, use it immediately
+    if (event.detail && event.detail.cart) {
+      checkGiftEligibilityAndRemove(event.detail.cart);
+    } else {
+      setTimeout(() => checkGiftEligibilityAndRemove(), 50);
+    }
+  });
+
+  // Listen for cart refresh events
+  document.addEventListener('cart:refresh', function() {
+    setTimeout(() => checkGiftEligibilityAndRemove(), 50);
+  });
+
+  // Also check when cart drawer is refreshed
+  document.addEventListener('cart-drawer:refreshed', function() {
+    checkGiftEligibilityAndRemove(); // No delay needed
+  });
+</script>
